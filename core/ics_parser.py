@@ -1,11 +1,10 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 import httpx
 from astrbot.api import logger
 from icalendar import Calendar, Event
 
-SHANGHAI_TZ = timezone(timedelta(hours=8))
-
+from .config import SHANGHAI_TZ
 
 async def fetch_ics(calender_url: str):
 
@@ -20,34 +19,33 @@ async def fetch_ics(calender_url: str):
     return None
 
 
-def ics_generator(ics: str):
+def ics_generator(ics: str) -> bytes:
     """简化课表信息"""
     cal = Calendar.from_ical(ics)
+    dtstamp = datetime.now(SHANGHAI_TZ)
+
     simplifed = Calendar()
     simplifed.add("prodid", "-//NNU Schedule Converter//")
     simplifed.add("version", "2.0")
-    dtstamp = datetime.now()
     simplifed.add("x-nnu-dtstamp", dtstamp)
-    for component in cal.walk()[::-1]:
-        if component.name == "VEVENT":
-            dtend = component.get("DTEND").dt
-            if dtend < dtstamp:
-                continue
-            dtstart = component.get("DTSTART").dt
-            uid = component.get("UID")
-            summary = component.get("SUMMARY")
-            location = component.get("LOCATION")
 
-            dtstart = dtstart.replace(tzinfo=SHANGHAI_TZ)
-            dtend = dtend.replace(tzinfo=SHANGHAI_TZ)
+    events = []
+    for component in cal.walk("VEVENT"):
 
-            course_event = Event()
-            course_event.add("uid", uid)
-            course_event.add("dtstart", dtstart)
-            course_event.add("dtend", dtend)
-            course_event.add("summary", summary)
-            course_event.add("location", location)
+        dtstart = component.decoded("DTSTART").replace(tzinfo=SHANGHAI_TZ)
+        dtend = component.decoded("DTEND").replace(tzinfo=SHANGHAI_TZ)
+        if dtend < dtstamp:
+            continue
 
-            simplifed.add_component(course_event)
+        course_event = Event()
+        course_event.add("uid",  component.get("UID"))
+        course_event.add("dtstart", dtstart)
+        course_event.add("dtend", dtend)
+        course_event.add("summary", component.get("SUMMARY"))
+        course_event.add("location", component.get("LOCATION"))
+        events.append(course_event)
+
+    for i in sorted(events, key=lambda e: e.decoded("DTSTART")):
+        simplifed.add_component(i)
 
     return simplifed.to_ical()

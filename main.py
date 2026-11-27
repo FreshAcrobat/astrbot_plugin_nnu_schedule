@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from pathlib import Path
 import json
 from urllib.parse import quote
@@ -14,16 +14,14 @@ from astrbot.core.utils.session_waiter import (
 )
 from icalendar import Calendar
 
-from .core.config import ICS_URL
+from .core.config import ICS_URL, SHANGHAI_TZ
 from .core.ics_parser import fetch_ics, ics_generator
 from .core.room_parser import NNUClassroomTool
 
-SHANGHAI_TZ = timezone(timedelta(hours=8))
 enter_bind = quote("/绑定课表", safe="")
 enter_today = quote("/今日课表", safe="")
 enter_tomorrow = quote("/明日课表", safe="")
 enter_update = quote("/更新课表", safe="")
-
 
 class CustomFilter(SessionFilter):
     def filter(self, event: AstrMessageEvent) -> str:
@@ -48,7 +46,9 @@ class NNUSchedulePlugin(Star):
                 with open(self.data_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
                     self.urls = data.get("urls", {})
-                logger.info(f"成功加载插件数据：{len(self.urls)} 个绑定链接。")
+                logger.info(
+                    f"成功加载插件数据：{len(self.urls)} 个绑定链接。"
+                )
             except Exception as e:
                 logger.error(f"加载插件数据失败: {e}")
         else:
@@ -68,24 +68,23 @@ class NNUSchedulePlugin(Star):
         except Exception as e:
             logger.error(f"保存插件数据失败: {e}")
 
+
     @filter.command("更新课表")
     async def command_update(self, event: AstrMessageEvent):
         """更新课表"""
         try:
             sender_id = event.get_sender_id()
             if sender_id not in self.urls:
-                yield event.plain_result(
-                    f'❌ 你还没有绑定课表哦，请先使用 <qqbot-cmd-input text="{enter_bind}" show=" 🔗 绑定课表" /> 绑定吧。'
-                )
+                yield event.plain_result(f"❌ 你还没有绑定课表哦，请先使用 <qqbot-cmd-input text=\"{enter_bind}\" show=\" 🔗 绑定课表\" /> 绑定吧。")
                 return
-
+            
             reference_address = self.urls[sender_id]
 
             raw_data = await fetch_ics(reference_address)
             if not raw_data:
                 yield event.plain_result("无法获取课程表数据，更新失败。")
                 return
-
+            
             ics_content = ics_generator(raw_data)
             if not ics_content:
                 yield event.plain_result("日历文件解析失败，无法生成 ics 文件。")
@@ -97,19 +96,19 @@ class NNUSchedulePlugin(Star):
             logger.error(f"更新课表失败: {e}")
             yield event.plain_result("更新课表失败。")
             return
-        yield event.plain_result(
-            f'✅ 更新课表成功。\n开始查询: \n<qqbot-cmd-input text="{enter_today}" show=" 📆 今日课表" /> | <qqbot-cmd-input text="{enter_tomorrow}" show=" 📆 明日课表" />'
-        )
+        yield event.plain_result(f"✅ 更新课表成功。\n开始查询: \n<qqbot-cmd-input text=\"{enter_today}\" show=\" 📆 今日课表\" /> | <qqbot-cmd-input text=\"{enter_tomorrow}\" show=\" 📆 明日课表\" />")
 
     @filter.command("绑定课表")
     async def command_bind(self, event: AstrMessageEvent):
         """绑定课表"""
         try:
             sender_id = event.get_sender_id()
+            logger.info(f"发送者id为: {sender_id}")
+            logger.info(f"会话id为: {event.get_session_id()}")
             yield event.plain_result(
                 "请在60秒内，在本会话内直接发送你的课表外部引用链接(如果是群聊的话，需要@凛哦)。"
             )
-
+            
             session_filter = CustomFilter()
 
             @session_waiter(timeout=60, record_history_chains=False)
@@ -117,11 +116,9 @@ class NNUSchedulePlugin(Star):
                 controller: SessionController, event: AstrMessageEvent
             ):
                 reference_address = event.message_str
-                # 过滤 Napcat 神秘上报事件
-                if reference_address == "":
-                    return
-
-                if ICS_URL not in reference_address:
+                
+                url = reference_address.strip()
+                if not url.startswith(ICS_URL):
                     await event.send(
                         event.plain_result("❌ 未输入正确的链接，已取消绑定。")
                     )
@@ -155,11 +152,7 @@ class NNUSchedulePlugin(Star):
                 self.urls[sender_id] = reference_address
                 self._save_plugin_data()
 
-                await event.send(
-                    event.plain_result(
-                        f'✅ 绑定课表成功。\n开始查询: \n<qqbot-cmd-input text="{enter_today}" show=" 📆 今日课表" /> | <qqbot-cmd-input text="{enter_tomorrow}" show=" 📆 明日课表" />'
-                    )
-                )
+                await event.send(event.plain_result(f"✅ 绑定课表成功。\n开始查询: \n<qqbot-cmd-input text=\"{enter_today}\" show=\" 📆 今日课表\" /> | <qqbot-cmd-input text=\"{enter_tomorrow}\" show=\" 📆 明日课表\" />"))
                 controller.stop()
 
             try:
@@ -182,9 +175,8 @@ class NNUSchedulePlugin(Star):
             now = datetime.now(SHANGHAI_TZ)
             schedule_date = now.date()
             if not Path(self.plugin_data_dir / f"{sender_id}.ics").is_file():
-                yield event.plain_result(
-                    f'❌ 你还没有绑定课表哦，请先使用 <qqbot-cmd-input text="{enter_bind}" show=" 🔗 绑定课表" /> 绑定吧。'
-                )
+                
+                yield event.plain_result(f"❌ 你还没有绑定课表哦，请先使用 <qqbot-cmd-input text=\"{enter_bind}\" show=\" 🔗 绑定课表\" /> 绑定吧。")
                 return
 
             try:
@@ -193,9 +185,7 @@ class NNUSchedulePlugin(Star):
                     yield event.plain_result("☕ 你今天没有课哦~")
                     return
                 yield event.plain_result(
-                    "# 📆 今日课程:\n"
-                    + "".join(f"- {item}" for item in message)
-                    + f'> 🕒 日期: {schedule_date} \n<qqbot-cmd-input text="{enter_tomorrow}" show="查明天的" />, 课表对不上? 试试看<qqbot-cmd-input text="{enter_update}" show="更新课表" />'
+                    "# 📆 今日课程:\n" + "".join(f"- {item}" for item in message) + f"> 🕒 日期: {schedule_date} \n<qqbot-cmd-input text=\"{enter_tomorrow}\" show=\"查明天的\" />, 课表对不上? 试试看<qqbot-cmd-input text=\"{enter_update}\" show=\"更新课表\" />"
                 )
             except Exception as e:
                 logger.exception(f"查看今日课表信息出错: {e}")
@@ -212,9 +202,8 @@ class NNUSchedulePlugin(Star):
             now = datetime.now(SHANGHAI_TZ) + timedelta(days=1)
             schedule_date = now.date()
             if not Path(self.plugin_data_dir / f"{sender_id}.ics").is_file():
-                yield event.plain_result(
-                    f'❌ 你还没有绑定课表哦，请先使用 <qqbot-cmd-input text="{enter_bind}" show=" 🔗 绑定课表" /> 绑定吧。'
-                )
+
+                yield event.plain_result(f"❌ 你还没有绑定课表哦，请先使用 <qqbot-cmd-input text=\"{enter_bind}\" show=\" 🔗 绑定课表\" /> 绑定吧。")
                 return
 
             try:
@@ -222,11 +211,9 @@ class NNUSchedulePlugin(Star):
                 if not message:
                     yield event.plain_result("☕ 你明天没有课哦~")
                     return
-
+                
                 result = event.plain_result(
-                    "# 📆 明日课程:\n"
-                    + "".join(f"- {item}" for item in message)
-                    + f'> 🕒 日期: {schedule_date} \n<qqbot-cmd-input text="{enter_today}" show="查今天的" />, 课表对不上? 试试看<qqbot-cmd-input text="{enter_update}" show="更新课表" />'
+                    "# 📆 明日课程:\n" + "".join(f"- {item}" for item in message) + f"> 🕒 日期: {schedule_date} \n<qqbot-cmd-input text=\"{enter_today}\" show=\"查今天的\" />, 课表对不上? 试试看<qqbot-cmd-input text=\"{enter_update}\" show=\"更新课表\" />"
                 )
                 yield result
             except Exception as e:
@@ -235,6 +222,7 @@ class NNUSchedulePlugin(Star):
 
         except Exception as e:
             logger.error(f"{e}")
+
 
     async def get_schedule(self, event: AstrMessageEvent, target_date: date):
         sender_id = event.get_sender_id()
@@ -257,9 +245,7 @@ class NNUSchedulePlugin(Star):
                     tstart = format(dtstart, "%H:%M")
                     tend = format(dtend, "%H:%M")
 
-                    notifications.append(
-                        f"{summary}\n 📍 {location} | 🕒 {tstart}-{tend}\n"
-                    )
+                    notifications.append(f"{summary}\n 📍 {location} | 🕒 {tstart}-{tend}\n")
             return notifications
 
     async def terminate(self):
