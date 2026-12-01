@@ -6,6 +6,7 @@ from icalendar import Calendar, Event
 
 from .config import SHANGHAI_TZ
 
+
 async def fetch_ics(calender_url: str):
 
     try:
@@ -31,14 +32,13 @@ def ics_generator(ics: str) -> bytes:
 
     events = []
     for component in cal.walk("VEVENT"):
-
         dtstart = component.decoded("DTSTART").replace(tzinfo=SHANGHAI_TZ)
         dtend = component.decoded("DTEND").replace(tzinfo=SHANGHAI_TZ)
         if dtend < dtstamp:
             continue
 
         course_event = Event()
-        course_event.add("uid",  component.get("UID"))
+        course_event.add("uid", component.get("UID"))
         course_event.add("dtstart", dtstart)
         course_event.add("dtend", dtend)
         course_event.add("summary", component.get("SUMMARY"))

@@ -12,9 +12,7 @@ from .config import BUILDINGS, BUILDING_API, SCHOOL_UID
 @dataclass
 class NNUClassroomTool(FunctionTool[AstrAgentContext]):
     name: str = "get_nnu_classroom_status"  # 工具名称
-    description: str = (
-        "根据教学楼名称，返回具体教室的空闲/占用情况，也可以用来查看教室的课表"  # 工具描述
-    )
+    description: str = "根据教学楼名称，返回具体教室的空闲/占用情况，也可以用来查看教室的课表"  # 工具描述
     parameters: dict = Field(
         default_factory=lambda: {
             "type": "object",
@@ -38,7 +36,7 @@ class NNUClassroomTool(FunctionTool[AstrAgentContext]):
         logger.info(f"{building_url}")
         if not building_url:
             return "输入的教学楼名称有误"
-        
+
         classinfo = await fetch_classroom(building_url)
         if not classinfo or classinfo.get("msg") != "Success":
             return "获取教学楼信息出错了"
@@ -110,7 +108,7 @@ async def fetch_classroom(target_building_url: str) -> dict | None:
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             resp = await client.get(
-                BUILDING_API, 
+                BUILDING_API,
                 params={"schoolUid": SCHOOL_UID, "buildingUid": target_building_url},
             )
             resp.raise_for_status()
@@ -118,5 +116,3 @@ async def fetch_classroom(target_building_url: str) -> dict | None:
     except Exception:
         logger.exception("获取教学楼信息出错")
     return None
-
-
