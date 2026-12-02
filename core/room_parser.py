@@ -6,7 +6,7 @@ from astrbot.core.astr_agent_context import AstrAgentContext
 from pydantic import Field
 from pydantic.dataclasses import dataclass
 
-from .config import BUILDINGS, BUILDING_API, SCHOOL_UID
+from .config import BUILDING_API, BUILDINGS, SCHOOL_UID
 
 
 @dataclass
@@ -31,9 +31,7 @@ class NNUClassroomTool(FunctionTool[AstrAgentContext]):
         self, context: ContextWrapper[AstrAgentContext], **kwargs
     ) -> ToolExecResult:
         building_name = kwargs.get("building_name", "")
-        logger.info(f"{building_name}")
         building_url = BUILDINGS.get(building_name, "")
-        logger.info(f"{building_url}")
         if not building_url:
             return "输入的教学楼名称有误"
 
