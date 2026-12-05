@@ -1,5 +1,6 @@
 import json
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent, filter
@@ -9,7 +10,7 @@ from icalendar import Calendar
 from .core.config import ICS_URL, SHANGHAI_TZ
 from .core.ics_parser import fetch_ics, ics_generator
 from .core.render import bind_hint, query_hint, schedule_hint, title
-from .core.room_parser import NNUClassroomTool
+from .core.room_parser import NNUBuildingTool, NNUClassroomTool
 
 
 class NNUSchedulePlugin(Star):
@@ -17,7 +18,7 @@ class NNUSchedulePlugin(Star):
         super().__init__(context)
         self.plugin_data_dir = StarTools.get_data_dir(self.name)
         self.data_file = self.plugin_data_dir / "plugin_data.json"
-        self.context.add_llm_tools(NNUClassroomTool())
+        self.context.add_llm_tools(NNUClassroomTool(), NNUBuildingTool())
 
         self.urls = {}
 
@@ -49,9 +50,7 @@ class NNUSchedulePlugin(Star):
         except Exception as e:
             logger.error(f"保存插件数据失败: {e}")
 
-    async def _refresh_schedule(
-        self, url: str, sender_id: str
-    ) -> str | None:
+    async def _refresh_schedule(self, url: str, sender_id: str) -> str | None:
         raw_data = await fetch_ics(url)
         if not raw_data:
             return "无法获取课程表数据，更新失败。"
@@ -75,9 +74,7 @@ class NNUSchedulePlugin(Star):
         platform_name = event.get_platform_name()
 
         if not (self.plugin_data_dir / f"{sender_id}.ics").is_file():
-            return event.plain_result(
-                bind_hint(platform_name)
-            )
+            return event.plain_result(bind_hint(platform_name))
         schedule_date = datetime.now(SHANGHAI_TZ).date() + timedelta(days=days)
 
         try:
@@ -129,9 +126,7 @@ class NNUSchedulePlugin(Star):
         sender_id = event.get_sender_id()
         platform_name = event.get_platform_name()
         if sender_id not in self.urls:
-            yield event.plain_result(
-                bind_hint(platform_name)
-            )
+            yield event.plain_result(bind_hint(platform_name))
             return
 
         reference_address = self.urls[sender_id]
@@ -141,9 +136,7 @@ class NNUSchedulePlugin(Star):
             yield event.plain_result(f"❌ {error}")
             return
 
-        yield event.plain_result(
-            f"✅ 更新课表成功。{query_hint(platform_name)}"
-        )
+        yield event.plain_result(f"✅ 更新课表成功。{query_hint(platform_name)}")
 
     @filter.command("绑定课表")
     async def command_bind(self, event: AstrMessageEvent, reference_address: str = ""):
@@ -164,9 +157,7 @@ class NNUSchedulePlugin(Star):
         self.urls[sender_id] = url
         self._save_plugin_data()
 
-        yield event.plain_result(
-            f"✅ 绑定课表成功。{query_hint(platform_name)}"
-        )
+        yield event.plain_result(f"✅ 绑定课表成功。{query_hint(platform_name)}")
 
     @filter.command("今日课表")
     async def command_today_schedule(self, event: AstrMessageEvent):
@@ -177,7 +168,6 @@ class NNUSchedulePlugin(Star):
     async def command_tomorrow_schedule(self, event: AstrMessageEvent):
         """查看明日课表"""
         yield self._schedule_result(event, days=1)
-
 
     async def terminate(self):
         """插件被卸载/停用"""
